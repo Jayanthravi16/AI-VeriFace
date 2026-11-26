@@ -19,7 +19,6 @@ def teacher_screen():
     elif st.session_state.teacher_login_type == "register":
         teacher_screen_register()
 
-
 def teacher_dashboard():
     teacher_data = st.session_state.teacher_data
     c1, c2 = st.columns(2, vertical_alignment='center', gap='xxlarge')
@@ -73,7 +72,31 @@ def teacher_dashboard():
     footer_dashboard()
 
 def teacher_tab_take_attendance():
+    teacher_id = st.session_state.teacher_data['teacher_id']
     st.header('Take AI Attendance')
+
+    if 'attendance_images' not in st.session_state:
+        st.session_state.attendance_images=[]
+    
+    subjects = get_teacher_subjects(teacher_id)
+
+    if not subjects:
+        st.warning('You havent created any subjects yet! Please Create one to begin')
+        return
+    
+    subject_options = {f"{s['name']}-{s['subject_code']}": s['subject_id'] for s in subjects}
+
+    col1, col2 = st.columns([3,1])
+
+    with col1:
+        selected_subject_label=st.selectbox('Select Subject', options=list(subject_options.keys()))
+    with col2:
+        if st.button('Add Photos', type='primary', icon=':material/photo_prints:', width='stretch'):
+            add_photos_dialog()
+    
+    selected_subject_id = subject_options[selected_subject_label]
+    
+    st.divider()
 
 def teacher_tab_manage_subjects():
     teacher_id = st.session_state.teacher_data['teacher_id']
@@ -174,7 +197,8 @@ def register_teacher(teacher_username, teacher_name, teacher_pass, teacher_pass_
         return True, "Successfully Created! Login Now"
     except Exception as e:
         return False, "Unexpected Error"
-def teacher_screen_register():
+
+def teacher_rscreen_register():
     c1,c2=st.columns(2, vertical_alignment='center', gap='xxlarge')
     with c1:
         header_dashboard() 

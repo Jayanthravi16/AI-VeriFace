@@ -1,91 +1,146 @@
+<div align="center">
+
+<img src="https://i.ibb.co/YTYGn5qV/logo.png" alt="SnapClass Logo" width="110" />
+
 # 📸 SnapClass 🎙️
-**Next-Gen Biometric Attendance System for Classrooms**
 
-[![Made with Streamlit](https://img.shields.io/badge/Made%20with-Streamlit-FF4B4B.svg)](https://streamlit.io/)
-[![Database](https://img.shields.io/badge/Database-Supabase-3ECF8E.svg)](https://supabase.com/)
-[![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
+### *Next-Gen Biometric Attendance System Powered by Face ID & Voice Recognition*
 
-## 📖 Introduction
-Welcome to **SnapClass**! Taking attendance is a fundamental part of classroom management, but it doesn't have to be a chore. SnapClass is a smart, web-based tool designed to help teachers capture attendance in seconds using advanced Face ID and Voice Recognition technology. 
+[![Made with Streamlit](https://img.shields.io/badge/Made%20with-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![Database](https://img.shields.io/badge/Database-Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch CPU](https://img.shields.io/badge/PyTorch-CPU--Only-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![scikit-learn](https://img.shields.io/badge/ML-scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
 
-## ❓ The Problem
-In a typical classroom, teachers waste anywhere from 5 to 15 minutes manually calling out names or passing around an attendance sheet. 
-* **It wastes time:** Time that could be spent teaching.
-* **It breaks momentum:** Disrupts the flow at the beginning of a lecture.
-* **It's prone to errors:** "Proxy" attendance (students answering for friends) is a common headache.
+*Eliminate proxy attendance and manual roll calls — verify students in seconds using facial embeddings, voice d-vectors, and instant QR onboarding.*
 
-## 💡 The Solution
-SnapClass eliminates manual roll calls. Teachers simply create a subject and generate a QR code. Students scan the QR code to register their facial and voice profiles. When it's time for class, the teacher can either:
-1. Take a single **group photo** of the class.
-2. Record a quick audio clip of students saying "Present."
+</div>
 
-SnapClass does the heavy lifting: identifying the students, marking them present, and logging the exact timestamp in the database. Fast, secure, and proxy-proof!
+---
+
+## 📖 Overview
+
+**SnapClass** is a smart, web-based biometric attendance platform built with **Streamlit** and **Supabase**. Instead of wasting 5–15 minutes every lecture on manual roll calls or paper sign-in sheets, teachers can manage subjects, share instant QR join links, and verify student identity using **Face ID** and **Voice Recognition** — all running smoothly on a **standard CPU** with zero dedicated GPU required.
 
 ---
 
 ## ✨ Key Features
-* **👨‍🏫 Teacher Dashboard:** Easy registration and subject management for educators.
-* **📱 QR Code Onboarding:** Frictionless student registration. Students scan a QR code to enroll their face or voice under a specific subject.
-* **🖼️ Group Photo Face ID:** Snap a picture of the classroom; the app detects faces, generates embeddings, matches them, and marks attendance instantly.
-* **🗣️ Voice Recognition Roll Call:** Teachers can record students saying "present," and the app will verify their identity based on voice embeddings.
-* **⏱️ Timestamped Logs:** Every attendance record is securely stored with exact timestamps to maintain academic integrity.
+
+| Portal | Capabilities |
+| :--- | :--- |
+| 🧑‍🎓 **Student Portal** | • **Passwordless Face ID Login** via live webcam capture (`st.camera_input`)<br>• **Guided Profile Registration** capturing a 128D facial embedding + optional **256D voice enrollment** (`st.audio_input`)<br>• **QR Auto-Enrollment** (`?join-code=...` deep links) & manual subject-code joining<br>• **Attendance Dashboard** showing enrolled subjects, total classes, attended sessions, and course unenrollment |
+| 👨‍🏫 **Teacher Portal** | • **Secure Authentication** with salted `bcrypt` password hashing & normalized usernames<br>• **Subject Management** to create courses (`subject_code`, `name`, `section`) and track live enrollment & session counts<br>• **Instant QR & Link Sharing** generated on-the-fly with `segno` for classroom projection or chat sharing<br>• **AI Attendance & Records Workspace** *(photo capture dialog & records view actively integrated)* |
 
 ---
 
-## 🛠️ Tech Stack
+## 🧠 AI & Biometric Techniques
 
-This project is powered by a robust stack of Python libraries and modern tools:
+SnapClass combines classical computer vision, deep metric learning, linear classification, and neural speaker verification:
 
-**Frontend & UI**
-* **[Streamlit](https://streamlit.io/):** For building the fast, interactive web application interface.
+### 👁️ Facial Recognition Pipeline (`src/pipelines/face_pipeline.py`)
+1. **🔍 HOG + SVM Face Detection** — Uses `dlib.get_frontal_face_detector()` to locate one or more faces in single or classroom frames.
+2. **📐 68-Point Landmark Alignment** — Extracts facial geometry via `dlib.shape_predictor` (`shape_predictor_68_face_landmarks.dat` from `face_recognition_models`).
+3. **🧬 128D ResNet Face Embeddings** — Computes a 128-dimensional facial descriptor using `dlib.face_recognition_model_v1` (`dlib_face_recognition_resnet_model_v1.dat`).
+4. **⚖️ Linear SVM Classification + Euclidean Verification** — Trains a balanced `Linear SVC` (`sklearn.svm.SVC(kernel='linear', probability=True, class_weight='balanced')`) over enrolled student embeddings, then verifies the predicted identity using **L2 Euclidean distance** (`np.linalg.norm`) against a strict `0.6` resemblance threshold to reject unrecognized faces.
+5. **⚡ Resource Caching** — Dlib models and the fitted classifier are cached with `@st.cache_resource` and retrained automatically on new student registrations.
 
-**Database & Security**
-* **[Supabase](https://supabase.com/):** For reliable, scalable database management.
-* **[Bcrypt](https://pypi.org/project/bcrypt/):** For secure password hashing and protection.
-
-**Face Recognition & Image Processing**
-* **[Scikit-learn](https://scikit-learn.org/):** Used for face classification.
-* **[Dlib (dlib-bin)](http://dlib.net/):** For detecting facial landmarks and shapes.
-* **[Face Recognition Models](https://github.com/ageitgey/face_recognition_models):** For extracting precise facial embeddings.
-* **[Pillow (PIL)](https://python-pillow.org/):** For image preprocessing, resizing, scaling, and transformation.
-
-**Voice Recognition & Audio Processing**
-* **[Librosa](https://librosa.org/):** For loading, cutting, and partitioning audio files.
-* **[Resemblyzer](https://github.com/resemble-ai/Resemblyzer):** For creating deep voice embeddings to compare and verify student voices.
-
-**Utilities**
-* **NumPy & Pandas:** For heavy data manipulation and array calculations.
-* **Segno:** For generating QR codes for student registration.
-* **Setuptools:** For managing non-Python package dependencies.
+### 🎙️ Voice Recognition Pipeline (`src/pipelines/voice_pipeline.py`)
+1. **🎛️ 16 kHz Audio Resampling & VAD** — Loads raw audio bytes at `16,000 Hz` via `librosa.load` and applies silence trimming/normalization through `resemblyzer.preprocess_wav` (backed by `webrtcvad`).
+2. **🗣️ 256D Speaker Embeddings (GE2E d-vectors)** — Runs `resemblyzer.VoiceEncoder` (a PyTorch LSTM speaker encoder executing on **CPU**) to produce L2-normalized **256-dimensional** voice embeddings.
+3. **📊 Cosine Similarity Matching** — Scores incoming voice embeddings against stored student profiles using dot-product similarity (`np.dot`) with a `0.65` acceptance threshold.
+4. **✂️ Silence-Based Multi-Speaker Segmentation** — Splits bulk classroom recordings using `librosa.effects.split(..., top_db=30)` (filtering clips shorter than `0.5s`) to identify multiple speakers in a single audio capture.
 
 ---
 
-## 🚀 How It Works (The Flow)
+## 🛠️ Tech Stack & Dependencies
 
-### For Teachers:
-1. **Sign Up / Login:** Register on the platform.
-2. **Create a Subject:** Set up the class you are teaching.
-3. **Share QR Code:** Generate and display the subject-specific QR code on the projector or screen.
-4. **Take Attendance:** Choose either the *Camera* mode (snap a group photo) or *Voice* mode (record audio). 
+All dependencies are tuned for **CPU-only execution** (no CUDA or NVIDIA GPU packages required):
 
-### For Students:
-1. **Scan & Register:** Scan the teacher's QR code.
-2. **Provide Biometrics:** Upload a photo or voice sample to register for that specific subject.
-3. **Attend Class:** Just show up! Your face or voice will do the rest.
+| Category | Package | Role in SnapClass |
+| :--- | :--- | :--- |
+| 🎨 **Frontend & UI** | `streamlit` | Interactive web app, webcam/mic widgets, modals (`@st.dialog`), caching & custom CSS theming |
+| 👁️ **Face Recognition** | `dlib-bin` | Prebuilt C++ dlib binaries for HOG face detection, 68-point landmarks & ResNet face descriptors |
+| 🧩 **Face Weights** | `face_recognition_models` | Pretrained dlib landmark & ResNet face recognition model files |
+| 🤖 **Classification** | `scikit-learn` | Balanced linear Support Vector Classifier (`SVC`) for multi-student face identification |
+| 🎙️ **Voice Embeddings** | `resemblyzer` | Deep LSTM `VoiceEncoder` for 256D speaker d-vectors and `webrtcvad`-based audio preprocessing |
+| 🔊 **Audio Processing** | `librosa` | 16 kHz audio decoding and silence-threshold segmentation (`librosa.effects.split`) |
+| 🔥 **ML Runtime** | `torch` *(CPU)* | PyTorch CPU backend powering `resemblyzer` without heavyweight CUDA/Triton packages |
+| 🧮 **Math & Imaging** | `numpy`, `pillow` | Vector norms/dot products and webcam `PIL.Image` array conversion |
+| 📱 **QR Generation** | `segno` | Lightweight PNG QR code generation for instant `?join-code=` classroom enrollment |
+| 🗄️ **Database** | `supabase` | Hosted PostgreSQL backend (`teachers`, `students`, `subjects`, `subject_students`, `attendance_logs`) |
+| 🔐 **Security** | `bcrypt` | Salted password hashing (`bcrypt.hashpw` / `bcrypt.checkpw`) for teacher accounts |
+| ⚙️ **Packaging** | `setuptools<82.0.0` | Provides `pkg_resources` required by `face_recognition_models` while remaining compatible with PyTorch |
 
 ---
 
-## 💻 Local Setup & Installation
+## 🗂️ Project Structure
 
+```text
+AI_VeriFace/
+├── app.py                              # Application entry point, role routing & ?join-code handler
+├── requirements.txt                    # Minimal CPU-only dependency specification
+├── README.md                           # Project documentation
+└── src/
+    ├── components/
+    │   ├── dialog_add_photo.py         # Classroom photo capture / upload modal
+    │   ├── dialog_auto_enroll.py       # One-click QR deep-link subject enrollment modal
+    │   ├── dialog_create_subject.py    # Teacher subject creation modal
+    │   ├── dialog_enroll.py            # Manual subject-code enrollment modal
+    │   ├── dialog_share_subject.py     # QR code & shareable join-link generator modal
+    │   ├── footer.py                   # Home & dashboard footer components
+    │   ├── header.py                   # Branded SnapClass header components
+    │   └── subject_card.py             # Styled subject card with stats & action slot
+    ├── database/
+    │   ├── config.py                   # Supabase client initialization via st.secrets
+    │   └── db.py                       # Teacher auth, student CRUD, enrollments & attendance queries
+    ├── pipelines/
+    │   ├── face_pipeline.py            # Dlib 128D face embeddings + Linear SVC & L2 verification
+    │   └── voice_pipeline.py           # Resemblyzer 256D voice embeddings + Librosa bulk splitter
+    ├── screens/
+    │   ├── home_screen.py              # Student / Teacher portal landing page
+    │   ├── student_screen.py           # Face ID login, biometric registration & student dashboard
+    │   └── teacher_screen.py           # Teacher auth, take attendance, manage subjects & records
+    └── ui/
+        └── base_layout.py              # Custom CSS styling, typography & button/card themes
+```
+
+---
+
+## 🚀 Getting Started (Local CPU Setup)
+
+### 1️⃣ Clone & Create Virtual Environment
 ```bash
-# Clone the repository
-git clone [https://github.com/Jayanthravi16/AI-SnapClass.git](https://github.com/Jayanthravi16/AI-SnapClass.git)
-
-# Navigate into the directory
+git clone https://github.com/Jayanthravi16/AI-SnapClass.git
 cd AI-SnapClass
 
-# Install the required dependencies
-pip install -r requirements.txt
+python -m venv lenv
+source lenv/bin/activate        # Linux / macOS
+# lenv\Scripts\activate         # Windows
+```
 
-# Run the Streamlit app
+### 2️⃣ Install CPU-Only Dependencies
+```bash
+pip install -r requirements.txt
+```
+> 💡 **`requirements.txt` automatically uses PyTorch's CPU wheel index** (`https://download.pytorch.org/whl/cpu`), keeping the environment lightweight without multi-gigabyte CUDA/NVIDIA toolkits.
+
+### 3️⃣ Configure Supabase Secrets
+Create `.streamlit/secrets.toml` in the project root:
+```toml
+SUPABASE_URL = "https://your-project-id.supabase.co"
+SUPABASE_KEY = "your-supabase-anon-or-service-key"
+```
+
+### 4️⃣ Run the Application
+```bash
 streamlit run app.py
+```
+Then open `http://localhost:8501` in your browser.
+
+---
+
+<div align="center">
+
+Made with ❤️ by **Jayanth**
+
+</div>

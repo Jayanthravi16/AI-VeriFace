@@ -1,30 +1,24 @@
-# These are the Required Utilities
+# CPU-only PyTorch wheel index (avoids installing unnecessary CUDA/NVIDIA GPU packages)
+--extra-index-url https://download.pytorch.org/whl/cpu
 
+# Core Numerical & Frontend
 numpy
-pandas
-# Face Classification
-scikit-learn
-# Face Recognition (Gives Triangle Only, Shape)
-dlib-bin
-# Face Recognition (Gives Features of Face, in form of Embeddings)
-git+https://github.com/ageitgey/face_recognition_models
-# For managinig non-Python Packages
-setuptools<70.0.0
-
-# Database
-supabase
-# Hashing
-bcrypt
-
-# For QR code
-segno
-# Help in Image Preprocessing, Flip, Resize, Transform, Scale, etc
-pillow
-# frontend
 streamlit
+pillow
+segno
 
-# Voice Recognitin 
-# edit load, cut n partition audio files
+# Face Detection, Landmarks, Embeddings & Classification
+dlib-bin
+git+https://github.com/ageitgey/face_recognition_models
+scikit-learn
+# Needed for pkg_resources in face_recognition_models while compatible with torch
+setuptools<82.0.0
+
+# Voice Recognition & Audio Processing (CPU-only PyTorch)
+torch
 librosa
-# Make embeddings of voice to compare
-resemblyzer 
+resemblyzer
+
+# Database & Authentication
+supabase
+bcrypt

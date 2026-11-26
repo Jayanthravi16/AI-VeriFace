@@ -24,4 +24,4 @@ def enroll_dialog():
                     time.sleep(1)
                     st.rerun()
         else:
-            st.warning('Please enter a subject code') 
+            st.warning('Please enter a subject code')
