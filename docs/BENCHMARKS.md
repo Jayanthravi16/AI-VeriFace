@@ -42,11 +42,11 @@ Comprehensive evaluation of the **SnapClass (`AI_VeriFace`)** Face Recognition &
 | **Genuine / Impostor Pairs** | `285` / `6,840` | `1,297` / `128,403` | Total `129,700` verification pairs in 100-ID run |
 | **Verification ROC-AUC** | `0.9946` | **`0.9962`** | Overall genuine vs. impostor separability |
 | **Equal Error Rate (EER)** | `2.42%` *(thresh `0.6431`)* | **`1.38%`** *(thresh `0.6299`)* | Operating point where `FAR == FRR` |
-| **TAR @ 1% FAR** | `96.14%` | **`98.38%`** | True Acceptance Rate at `1%` False Accept Rate |
-| **TAR @ 0.1% FAR** | `90.53%` | **`96.76%`** | True Acceptance Rate at `0.1%` False Accept Rate |
-| **FAR @ Operating (`L2 ≤ 0.60`)** | `0.67%` | **`0.40%`** | False Accept Rate at production threshold `0.60` |
-| **FRR @ Operating (`L2 ≤ 0.60`)** | `3.86%` | **`1.77%`** | False Reject Rate at production threshold `0.60` |
-| **TAR @ Operating (`L2 ≤ 0.60`)** | `96.14%` | **`98.23%`** | True Accept Rate at production threshold `0.60` |
+| **TAR @ 1% FAR** | `96.14%` | **`98.38%`** | True Accept Rate at `1%` False Accept Rate |
+| **TAR @ 0.1% FAR** | `90.53%` | **`96.76%`** | True Accept Rate at `0.1%` False Accept Rate |
+| **False Accept Rate (FAR @ `L2 ≤ 0.60`)** | `0.67%` | **`0.40%`** | Impostor pairs wrongly accepted at production threshold `0.60` |
+| **False Reject Rate (FRR @ `L2 ≤ 0.60`)** | `3.86%` | **`1.77%`** | Genuine pairs wrongly rejected at production threshold `0.60` |
+| **True Accept Rate (TAR @ `L2 ≤ 0.60`)** | `96.14%` | **`98.23%`** | Genuine pairs accepted at production threshold `0.60` |
 
 ### Key Takeaway on Threshold Tuning (`0.60` vs. EER `0.6299`)
 The production threshold **`0.60`** in [`face_pipeline.py`](../src/pipelines/face_pipeline.py#L96) sits slightly below the EER-optimal threshold (`0.6299`), intentionally trading a small FRR (`1.77%`) for low impostor acceptance (**`0.40%` FAR**, i.e., ~1 false accept per 250 impostor pairs)—appropriate for proxy-resistant classroom attendance.

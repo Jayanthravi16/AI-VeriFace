@@ -52,6 +52,26 @@ SnapClass combines classical computer vision, deep metric learning, linear class
 
 ---
 
+## 📊 Face Recognition Benchmarks
+
+Evaluated on the **scikit-learn Labeled Faces in the Wild (`lfw_funneled`)** dataset using **1-shot enrollment** (1 reference photo per person) across **100 identities / 1,405 images (129,700 verification pairs)** via `scripts/benchmark_pipelines.py`:
+
+| Metric | Result | Notes |
+| :--- | :---: | :--- |
+| **Face Detection Rate** | **`99.43%`** (`1,397/1,405`) | `dlib` HOG detector (`upsample=1`) on `250×250` LFW images |
+| **1-Shot Linear SVC Top-1 Accuracy** | **`97.76%`** | Balanced Linear SVC across 100 identities (`0.9578` Macro-F1) |
+| **Hybrid (SVC + `L2 ≤ 0.60`) Accuracy** | **`97.30%`** | Matches production logic in `src/pipelines/face_pipeline.py` |
+| **Verification ROC-AUC** | **`0.9962`** | Across `1,297` genuine and `128,403` impostor pairs |
+| **Equal Error Rate (EER)** | **`1.38%`** | Crossover point (`FAR == FRR`) at threshold `0.6299` |
+| **False Accept Rate (FAR @ `L2 ≤ 0.60`)** | **`0.40%`** | Impostors wrongly accepted at production threshold `0.60` |
+| **False Reject Rate (FRR @ `L2 ≤ 0.60`)** | **`1.77%`** | Enrolled users wrongly rejected (`98.23%` True Accept Rate) |
+| **TAR @ 1% FAR / 0.1% FAR** | **`98.38%` / `96.76%`** | True Accept Rate at strict `1%` and `0.1%` False Accept caps |
+| **CPU Face Inference Latency** | **`134.94 ms` p50 (`169.51 ms` p95)** | `250×250` frame (`29.84 ms` HOG + `104.95 ms` ResNet + `0.41 ms` SVC) |
+
+> 📄 See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the full 25-ID vs. 100-ID comparison, voice CPU latency (`131.45 ms` p50), resolution/distance limits, and failure-mode analysis.
+
+---
+
 ## 🛠️ Tech Stack & Dependencies
 
 All dependencies are tuned for **CPU-only execution** (no CUDA or NVIDIA GPU packages required):
@@ -77,9 +97,13 @@ All dependencies are tuned for **CPU-only execution** (no CUDA or NVIDIA GPU pac
 
 ```text
 AI_VeriFace/
-├── app.py                              # Application entry point, role routing & ?join-code handler
+├── app.py                              # Application entry point, role routing & DB connection check
 ├── requirements.txt                    # Minimal CPU-only dependency specification
 ├── README.md                           # Project documentation
+├── docs/
+│   └── BENCHMARKS.md                   # Detailed LFW accuracy, CPU latency & scaling analysis
+├── scripts/
+│   └── benchmark_pipelines.py          # Streaming LFW/custom biometric & CPU latency benchmark
 └── src/
     ├── components/
     │   ├── dialog_add_photo.py         # Classroom photo capture / upload modal
