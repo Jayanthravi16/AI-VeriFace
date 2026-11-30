@@ -20,6 +20,10 @@ def style_background_dashboard():
                 .stApp{
                     background : #E0E3FF !important;
                 }
+                [data-testid="stMain"] h3,
+                [data-testid="stMain"] h4 {
+                    color: #0f172a !important;
+                }
         </style>
     """, unsafe_allow_html=True)
 
@@ -60,7 +64,7 @@ def style_base_layout():
                 color: black !important;
             }
             
-            h3,h4,p {SNAP
+            h3,h4,p {
                 font-family: 'Outfit', sans-serif !important;
             }
             

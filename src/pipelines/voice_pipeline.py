@@ -27,7 +27,7 @@ def identify_speaker(new_embedding, candidates_dict, threshold=0.65):
     best_score = -1.0
 
     for sid, stored_embedding in candidates_dict.items():
-        if stored_embedding:
+        if stored_embedding is not None and len(stored_embedding) > 0:
             similarity = np.dot(new_embedding, stored_embedding)
             if similarity>best_score:
                 best_score = similarity
@@ -57,7 +57,7 @@ def processed_bulk_audio(audio_bytes, candidates_dict, threshold=0.65):
             sid, score = identify_speaker(embedding, candidates_dict, threshold)
 
             if sid:
-                if sid not in identify_speaker or score > identified_results[sid]:
+                if sid not in identified_results or score > identified_results[sid]:
                     identified_results[sid]=score
         return identified_results
     except Exception as e:
