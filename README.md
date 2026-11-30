@@ -131,12 +131,22 @@ All dependencies are tuned for **CPU-only execution** (no CUDA or NVIDIA GPU pac
 ```text
 AI_VeriFace/
 ├── app.py                              # Application entry point, role routing & DB connection check
+├── Dockerfile                          # Multi-stage CPU-only container build (non-root + healthcheck)
+├── .dockerignore                       # Excludes secrets, local venvs & caches from Docker context
+├── docker-compose.yml                  # One-command container startup with read-only secrets mount
 ├── requirements.txt                    # Minimal CPU-only dependency specification
 ├── README.md                           # Project documentation
+├── .github/
+│   └── workflows/
+│       └── ci.yml                      # GitHub Actions CI (tests + conditional Docker verification)
 ├── docs/
-│   └── BENCHMARKS.md                   # Detailed LFW accuracy, CPU latency & scaling analysis
+│   ├── BENCHMARKS.md                   # Detailed LFW accuracy, CPU latency & scaling analysis
+│   └── DOCKER.md                       # Step-by-step Docker build, run & verification guide
 ├── scripts/
 │   └── benchmark_pipelines.py          # Streaming LFW/custom biometric & CPU latency benchmark
+├── tests/
+│   ├── test_app_ui.py                  # Headless Streamlit AppTest UI & DB checkpoint tests
+│   └── test_pipelines.py               # Unit tests for biometric metrics, Face & Voice pipelines
 └── src/
     ├── components/
     │   ├── dialog_add_photo.py         # Classroom photo capture / upload modal
@@ -193,6 +203,56 @@ SUPABASE_KEY = "your-supabase-anon-or-service-key"
 streamlit run app.py
 ```
 Then open `http://localhost:8501` in your browser.
+
+---
+
+## 🐳 Docker Setup (One-Command CPU Container)
+
+Run SnapClass reproducibly on any machine without setting up a local Python environment:
+
+```bash
+docker compose up --build
+```
+
+Or build and run manually (mounting `.streamlit/secrets.toml` read-only at runtime):
+```bash
+docker build -t snapclass:cpu .
+docker run --rm -p 8501:8501 \
+  -v "$(pwd)/.streamlit/secrets.toml:/app/.streamlit/secrets.toml:ro" \
+  snapclass:cpu
+```
+
+> 📄 See [docs/DOCKER.md](docs/DOCKER.md) for step-by-step instructions, healthcheck verification (`/_stcore/health`), and running benchmarks inside Docker.
+
+---
+
+## 🧪 Testing & CI
+
+### Running Tests Locally or in Docker
+All application and pipeline tests run **offline** (Supabase and media decoders are mocked, so no live DB credentials or webcam are required):
+
+```bash
+# Local virtual environment (stdlib unittest — zero extra test packages required)
+./lenv/bin/python -m unittest discover -s tests -v
+
+# Or with pytest (used in CI)
+pytest -v tests/
+
+# Inside the built Docker image
+docker run --rm snapclass:cpu python -m unittest discover -s tests -v
+```
+
+### What Is Tested
+| Suite | Scope | What It Verifies |
+| :--- | :--- | :--- |
+| **[`tests/test_app_ui.py`](tests/test_app_ui.py)** | Streamlit UI (`AppTest`) | • Unreachable/paused Supabase checkpoint renders `Database server unreachable` + `Retry connection` cleanly<br>• Portal navigation (`Student Portal` / `Teacher Portal`)<br>• Mid-session `httpx.ConnectError` fallback recovery<br>• `student_dashboard` welcome heading & `subject_card` high-contrast styling |
+| **[`tests/test_pipelines.py`](tests/test_pipelines.py)** | ML & Biometric Logic | • `compute_biometric_metrics` (`ROC-AUC`, `EER`, `FAR`, `FRR`, `TAR`)<br>• `face_pipeline.predict_attendance` empty-DB guard, 2-class Linear SVC match, and `L2 ≤ 0.60` impostor rejection<br>• `voice_pipeline.identify_speaker` threshold scoring & `processed_bulk_audio` multi-speaker aggregation |
+| **[`scripts/benchmark_pipelines.py`](scripts/benchmark_pipelines.py)** | Model Evaluation | • Streaming LFW face accuracy/EER/FAR/FRR evaluation & CPU `p50`/`p95` latency profiling (see [docs/BENCHMARKS.md](docs/BENCHMARKS.md)) |
+
+### GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
+- **Runs only on `main`** (when merging a branch into `main`, pushing directly to `main`, or via manual `workflow_dispatch`), and **skips doc-only commits** (`*.md` and `docs/**`).
+- **`unit-and-ui-tests`:** Runs `pytest -v tests/` on every non-doc push/merge to `main` (with `pip` caching).
+- **`docker-build-and-verify`:** Runs on manual `workflow_dispatch` or `main` pushes/merges that change `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `requirements.txt`, or `.github/workflows/ci.yml` — building the image with Buildx cache, verifying imports + `unittest` inside the container, and polling `/_stcore/health` for `ok`.
 
 ---
 

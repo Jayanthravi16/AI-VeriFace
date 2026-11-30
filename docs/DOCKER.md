@@ -73,6 +73,6 @@ What the test suite covers:
 
 ## 4. GitHub Actions CI
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs automatically on every `push` and `pull_request` to `main`:
-1. **`unit-and-ui-tests`:** Installs dependencies and executes `pytest -v tests/`.
-2. **`docker-build-and-verify`:** Builds the Docker image with Buildx caching, runs import + `unittest` checks inside the container, starts the container, and verifies `http://127.0.0.1:8501/_stcore/health` returns `ok`.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs only on `push` / merges into `main` (ignoring `*.md` / `docs/**` edits) and supports manual `workflow_dispatch`:
+1. **`unit-and-ui-tests`:** Runs on every non-doc push or merge into `main`; installs dependencies (with `pip` caching) and executes `pytest -v tests/`.
+2. **`docker-build-and-verify`:** Runs on manual `workflow_dispatch` or `main` pushes/merges that modify `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `requirements.txt`, or `.github/workflows/ci.yml`. Builds the image with Buildx GHA caching, runs import + `unittest` checks inside the container, and verifies `http://127.0.0.1:8501/_stcore/health` returns `ok`.
