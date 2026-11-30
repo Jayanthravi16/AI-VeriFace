@@ -72,6 +72,39 @@ Evaluated on the **scikit-learn Labeled Faces in the Wild (`lfw_funneled`)** dat
 
 ---
 
+## ⚖️ How SnapClass Compares to Commercial Office Biometric Systems
+
+Commercial biometric attendance systems typically follow one of two architectures:
+- **Dedicated Hardware Terminals (e.g., ZKTeco, Hikvision MinMoe, Suprema, eSSL):** Run **on-device inference** on an embedded NPU using RGB + IR/3D depth cameras, caching templates locally and syncing logs later.
+- **Cloud / Mobile HR Selfie Apps (e.g., Keka, Darwinbox, AWS Rekognition / Azure Face):** Capture a single employee selfie on a phone and run **on-server inference** in the cloud.
+
+**SnapClass** captures media in the browser (`st.camera_input` / `st.audio_input`) and runs **server-side CPU-only inference** (`dlib` + `Linear SVC` + `Resemblyzer` LSTM), storing only numerical embeddings in Supabase.
+
+| Dimension | Wall-Mounted Office Biometrics | Cloud HR Selfie Apps | **SnapClass** |
+| :--- | :--- | :--- | :--- |
+| **Inference Location** | On-device (embedded NPU) | Cloud GPU / paid API | **Server-side CPU-only** (`~135 ms` p50/face) |
+| **Hardware / API Cost** | **$150–$1,000+ per door** + wiring | Per-call / per-seat SaaS fees | **$0 hardware & $0 GPU** (runs on any laptop/CPU) |
+| **Throughput Pattern** | **1-by-1 physical queue** at turnstile | 1-by-1 per employee phone | **Batch group-photo** (all faces in 1 frame) |
+| **Modalities** | Face / Fingerprint / RFID | Face + GPS geofence | **Multimodal: Face (128-D) + Voice (256-D)** |
+| **Onboarding Friction** | Admin registers users at device | App self-onboarding | **QR deep-link (`?join-code=`) + 1-shot enrollment** |
+| **Anti-Spoofing (Liveness)** | Strong (IR / 3D depth) | Medium (blink / active challenge) | Static capture *(planned: landmark blink check)* |
+| **Offline Resilience** | High (local flash cache) | Weak / queued | Requires Supabase online *(guarded by startup check)* |
+
+### 🏆 Where SnapClass Takes the Lead
+1. **Batch Multi-Person Throughput (No Morning Queue):** Wall-mounted scanners force 40–60 people through a 1-by-1 choke point. SnapClass's `predict_attendance` pipeline extracts and matches **all detected faces in a single classroom photo** (`~105 ms`/face after HOG detection), turning a multi-minute roll call or queue into one snapshot.
+2. **Zero CapEx & Zero GPU Overhead:** Replaces proprietary door hardware and metered cloud vision APIs with a **pure-CPU stack** delivering **`0.9962` ROC-AUC**, **`1.38%` EER**, and **`0.40%` FAR** across 100 LFW identities.
+3. **True Face + Voice Multimodality:** Standard office terminals rarely pair facial recognition with **256-D GE2E speaker embeddings** and silence-based multi-speaker segmentation (`librosa.effects.split`), giving SnapClass a built-in fallback when lighting is poor or cameras aren't used.
+4. **1-Shot QR Self-Onboarding:** Students enroll themselves in seconds via `?join-code=` QR links and a single photo (`97.30%` hybrid Top-1 accuracy), eliminating manual IT admin registration.
+5. **Privacy-by-Design Template Storage:** Only 128-D facial descriptors and 256-D voice d-vectors—not raw photos or audio files—are persisted in Supabase.
+
+### 🔧 Trade-Offs & Enterprise Roadmap
+Wall-mounted hardware still leads on **physical access control** where dedicated IR/3D depth sensors block photo spoofing and local flash storage works offline. To reach full enterprise-door parity, SnapClass can be extended with:
+- **Eye-blink / head-pose liveness** computed directly from the 68 facial landmarks already extracted per frame.
+- **Local SQLite / FAISS template caching** with async Supabase sync for offline resilience.
+- **Optional client-side ONNX / MediaPipe inference** to shift detection on-device.
+
+---
+
 ## 🛠️ Tech Stack & Dependencies
 
 All dependencies are tuned for **CPU-only execution** (no CUDA or NVIDIA GPU packages required):
