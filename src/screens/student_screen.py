@@ -1,7 +1,10 @@
-import streamlit as st
-from PIL import Image
-import numpy as np
+from datetime import datetime
 import time
+
+import numpy as np
+import pandas as pd
+from PIL import Image
+import streamlit as st
 
 from src.pipelines.face_pipeline import predict_attendance, get_face_embeddings, train_classifier
 from src.pipelines.voice_pipeline import get_voice_embedding
@@ -79,7 +82,79 @@ def student_dashboard():
                 ],
                 footer_callback=unenroll_button
             )
+
+    _render_student_session_history(logs)
     footer_dashboard()
+
+
+def _render_student_session_history(logs: list[dict]) -> None:
+    """Render detailed per-session attendance history with subject and status filters."""
+    st.divider()
+    st.header('Session Attendance History')
+
+    if not logs:
+        st.info('No attendance sessions recorded yet.')
+        return
+
+    rows = []
+    for log in logs:
+        ts = log.get('timestamp')
+        sub_info = log.get('subjects') or {}
+        is_present = bool(log.get('is_present', False))
+        rows.append({
+            "ts_sort": ts or "",
+            "Time": datetime.fromisoformat(ts).strftime("%Y-%m-%d %I:%M %p") if ts else "N/A",
+            "Subject": sub_info.get('name', 'Unknown'),
+            "Subject Code": sub_info.get('subject_code', 'N/A'),
+            "Status": "✅ Present" if is_present else "❌ Absent",
+            "is_present": is_present,
+        })
+
+    df = pd.DataFrame(rows).sort_values(by='ts_sort', ascending=False).reset_index(drop=True)
+
+    subject_choices = ["All subjects"] + sorted(df["Subject"].unique().tolist())
+    filter_col, status_col = st.columns([2, 1], vertical_alignment='bottom')
+    with filter_col:
+        selected_subject = st.selectbox(
+            'Filter by subject',
+            options=subject_choices,
+            key='student_session_subject_filter',
+        )
+    with status_col:
+        selected_status = st.segmented_control(
+            'Status',
+            options=['All', 'Present', 'Absent'],
+            default='All',
+            required=True,
+            key='student_session_status_filter',
+        )
+
+    filtered = df
+    if selected_subject != "All subjects":
+        filtered = filtered[filtered["Subject"] == selected_subject]
+    if selected_status == "Present":
+        filtered = filtered[filtered["is_present"]]
+    elif selected_status == "Absent":
+        filtered = filtered[~filtered["is_present"]]
+
+    total_sessions = len(filtered)
+    attended_sessions = int(filtered["is_present"].sum()) if total_sessions else 0
+    missed_sessions = total_sessions - attended_sessions
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Sessions", total_sessions, border=True)
+    m2.metric("Attended", attended_sessions, border=True)
+    m3.metric("Missed", missed_sessions, border=True)
+
+    if filtered.empty:
+        st.info('No sessions match the selected filters.')
+        return
+
+    st.dataframe(
+        filtered[["Time", "Subject", "Subject Code", "Status"]],
+        width='stretch',
+        hide_index=True,
+        alt='Student session attendance history',
+    )
 
 
 def student_screen():

@@ -12,9 +12,10 @@ from src.database.config import supabase
 from datetime import datetime
 from src.components.dialog_attendance_results import attendance_result_dialog
 
-from src.database.db import check_teacher_exists, create_teacher, teacher_login, get_teacher_subjects
+from src.database.db import check_teacher_exists, create_teacher, teacher_login, get_teacher_subjects, get_attendance_for_teacher
 from src.components.dialog_create_subject import create_subject_dialog
 from src.components.dialog_add_photo import add_photos_dialog
+from src.components.dialog_voice_attendance import voice_attendance_dialog
 
 def teacher_screen():
     style_background_dashboard()
@@ -170,7 +171,7 @@ def teacher_tab_take_attendance():
 
     with c3 :
         if st.button('Use Voice Attendance', type='primary', width='stretch', icon=':material/mic:'):  
-            voice_attendance_dialog(selected)
+            voice_attendance_dialog(selected_subject_id)
             
 
 
@@ -209,8 +210,134 @@ def teacher_tab_manage_subjects():
     else:
         st.info("NO SUBJECTS FOUND, CREATE ONE ABOVE")
 
+@st.dialog("Session attendance details")
+def _session_attendance_details_dialog(session_meta: dict, session_rows: list[dict]):
+    """Show detailed Present and Absent student lists for a single attendance session."""
+    st.subheader(f"{session_meta['Subject']} ({session_meta['Subject Code']})")
+    st.caption(f"Session time: {session_meta['Time']}")
+
+    present_rows = [
+        {"Student Name": row["Student Name"], "Student ID": row["Student ID"]}
+        for row in session_rows
+        if row["is_present"]
+    ]
+    absent_rows = [
+        {"Student Name": row["Student Name"], "Student ID": row["Student ID"]}
+        for row in session_rows
+        if not row["is_present"]
+    ]
+
+    m1, m2 = st.columns(2)
+    m1.metric("Present", len(present_rows), border=True)
+    m2.metric("Absent", len(absent_rows), border=True)
+
+    col_present, col_absent = st.columns(2)
+    with col_present:
+        st.markdown(f"**✅ Present ({len(present_rows)})**")
+        if present_rows:
+            st.dataframe(
+                pd.DataFrame(present_rows),
+                width="stretch",
+                hide_index=True,
+                alt="Present students in selected session",
+            )
+        else:
+            st.info("No students marked present.")
+
+    with col_absent:
+        st.markdown(f"**❌ Absent ({len(absent_rows)})**")
+        if absent_rows:
+            st.dataframe(
+                pd.DataFrame(absent_rows),
+                width="stretch",
+                hide_index=True,
+                alt="Absent students in selected session",
+            )
+        else:
+            st.info("No students marked absent.")
+
+
 def teacher_tab_attendance_records():
     st.header('Attendance Records')
+
+    teacher_id = st.session_state.teacher_data['teacher_id']
+
+    records = get_attendance_for_teacher(teacher_id)
+
+    if not records:
+        st.info('No attendance records found yet.')
+        return
+    data = []
+
+    for r in records:
+        ts = r.get('timestamp')
+        ts_group = ts.split(".")[0] if ts else ""
+        student_info = r.get('students') or {}
+        student_id = r.get('student_id')
+        student_name = student_info.get('name') or f"Student #{student_id if student_id is not None else 'N/A'}"
+        subject_info = r.get('subjects') or {}
+        data.append({
+            "ts_group": ts_group,
+            "Time": datetime.fromisoformat(ts).strftime("%Y-%m-%d %I:%M %p") if ts else "N/A",
+            "Subject": subject_info.get('name', 'Unknown'),
+            "Subject Code": subject_info.get('subject_code', 'N/A'),
+            "Student Name": student_name,
+            "Student ID": student_id if student_id is not None else "-",
+            "is_present": bool(r.get('is_present', False)),
+        })
+
+    df = pd.DataFrame(data)
+
+    summary = (
+        df.groupby(['ts_group', 'Time', 'Subject', 'Subject Code'], dropna=False)
+        .agg(
+            Present_Count=('is_present', 'sum'),
+            Total_Count=('is_present', 'count'),
+        )
+        .reset_index()
+    )
+
+    summary['Attendance Stats'] = (
+        "✅" + summary['Present_Count'].astype(str) + "/"
+        + summary['Total_Count'].astype(str) + ' Students'
+    )
+
+    summary_sorted = summary.sort_values(by='ts_group', ascending=False, na_position='last').reset_index(drop=True)
+    display_df = summary_sorted[['Time', 'Subject', 'Subject Code', 'Attendance Stats']]
+    st.dataframe(
+        display_df,
+        width='stretch',
+        hide_index=True,
+        alt='Attendance records summary',
+    )
+
+    session_options = {
+        idx: f"{row['Time']} — {row['Subject']} ({row['Subject Code']}) • {row['Attendance Stats']}"
+        for idx, row in summary_sorted.iterrows()
+    }
+    sel_col, btn_col = st.columns([3, 1], vertical_alignment='bottom')
+    with sel_col:
+        selected_idx = st.selectbox(
+            'Select session to view details',
+            options=list(session_options.keys()),
+            format_func=lambda idx: session_options[idx],
+            key='teacher_record_session_select',
+        )
+    with btn_col:
+        if st.button(
+            'View details',
+            type='primary',
+            icon=':material/visibility:',
+            width='stretch',
+            key='teacher_view_session_details_btn',
+        ):
+            selected_row = summary_sorted.loc[selected_idx]
+            matched_rows = df[
+                (df['ts_group'] == selected_row['ts_group'])
+                & (df['Subject Code'] == selected_row['Subject Code'])
+            ].to_dict(orient='records')
+            _session_attendance_details_dialog(selected_row.to_dict(), matched_rows)
+
 
 def login_teacher(username, password):
     if not username or not password:

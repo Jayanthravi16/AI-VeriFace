@@ -3,8 +3,10 @@ import streamlit as st
 from src.pipelines.voice_pipeline import processed_bulk_audio 
 from src.database.config import supabase
 from datetime import datetime
+import pandas as pd
+from src.components.dialog_attendance_results import show_attendance_result
 
-st.dialog('Voice Attendance')
+@st.dialog('Voice Attendance')
 
 def voice_attendance_dialog(selected_subject_id):
     st.write('Record audio of students saying I am present. Then AI will recognize the students')
@@ -33,6 +35,7 @@ def voice_attendance_dialog(selected_subject_id):
             audio_bytes = audio_data.read()
 
             detected_scores = processed_bulk_audio(audio_bytes, candidates_dict)
+            
     
             results, attendance_to_log = [],[]
             current_timestamp = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
@@ -42,12 +45,12 @@ def voice_attendance_dialog(selected_subject_id):
                  
                 score = detected_scores.get(student['student_id'], 0.0)
 
-                is_present = len(score)>0
+                is_present = bool(score>0)
 
                 results.append({
                     "Name" : student['name'],
                     "ID" : student['student_id'],
-                    "Source" : ",".join(score) if is_present else "-",
+                    "Source" : score if is_present else "-",
                     "Status" : "✅Present" if is_present else "❌Absent",
                 })
 
@@ -57,3 +60,10 @@ def voice_attendance_dialog(selected_subject_id):
                     'timestamp' : current_timestamp,
                     'is_present' : bool(is_present)
                 })
+            st.session_state.voice_attendance_results = (pd.DataFrame(results), attendance_to_log)
+
+    if st.session_state.get('voice_attendance_results'):
+        st.divider()
+        df_results, logs = st.session_state.voice_attendance_results
+        show_attendance_result(df_results, logs) 
+

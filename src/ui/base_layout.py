@@ -24,6 +24,16 @@ def style_background_dashboard():
                 [data-testid="stMain"] h4 {
                     color: #0f172a !important;
                 }
+                [data-testid="stMain"] [data-testid="stMetric"] {
+                    background-color: #ffffff;
+                    border-radius: 1rem;
+                    padding: 0.75rem 1rem;
+                    color: #0f172a !important;
+                }
+                [data-testid="stMain"] [data-testid="stMetricLabel"],
+                [data-testid="stMain"] [data-testid="stMetricValue"] {
+                    color: #0f172a !important;
+                }
         </style>
     """, unsafe_allow_html=True)
 

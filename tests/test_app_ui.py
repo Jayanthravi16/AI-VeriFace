@@ -77,18 +77,90 @@ class TestAppUI(unittest.TestCase):
 
         with (
             patch("src.screens.student_screen.get_student_subjects", return_value=[]),
-            patch("src.screens.student_screen.get_student_attendance", return_value=[]),
+            patch(
+                "src.screens.student_screen.get_student_attendance",
+                return_value=[
+                    {
+                        "subject_id": 10,
+                        "timestamp": "2026-12-01T10:00:00",
+                        "is_present": True,
+                        "subjects": {"name": "Deep Learning", "subject_code": "CS501"},
+                    },
+                    {
+                        "subject_id": 10,
+                        "timestamp": "2026-11-30T10:00:00",
+                        "is_present": False,
+                        "subjects": {"name": "Deep Learning", "subject_code": "CS501"},
+                    },
+                ],
+            ),
         ):
             at = AppTest.from_function(script, default_timeout=15).run()
 
-        self.assertFalse(at.exception)
-        self.assertTrue(any("Welcome, Ada" in s.value for s in at.subheader))
-        self.assertTrue(
-            any("color: #0f172a !important;" in m.value for m in at.markdown)
-        )
-        self.assertTrue(
-            any('<b style="color:#0f172a;">10</b> Total' in m.value for m in at.markdown)
-        )
+            self.assertFalse(at.exception)
+            self.assertTrue(any("Welcome, Ada" in s.value for s in at.subheader))
+            self.assertTrue(
+                any("color: #0f172a !important;" in m.value for m in at.markdown)
+            )
+            self.assertTrue(
+                any('<b style="color:#0f172a;">10</b> Total' in m.value for m in at.markdown)
+            )
+            self.assertEqual(len(at.dataframe), 1)
+            hist_df = at.dataframe[0].value
+            self.assertEqual(len(hist_df), 2)
+            self.assertEqual(list(hist_df["Status"]), ["✅ Present", "❌ Absent"])
+
+            at.segmented_control(key="student_session_status_filter").set_value("Present").run()
+            self.assertFalse(at.exception)
+            self.assertEqual(len(at.dataframe[0].value), 1)
+            self.assertEqual(at.dataframe[0].value.iloc[0]["Status"], "✅ Present")
+
+    def test_teacher_attendance_records_tab(self) -> None:
+        def script() -> None:
+            import streamlit as st
+
+            st.session_state.teacher_data = {"teacher_id": 7, "name": "Prof. Ada"}
+            st.session_state.current_teacher_tab = "attendance_records"
+            from src.screens.teacher_screen import teacher_screen
+
+            teacher_screen()
+
+        fake_records = [
+            {
+                "student_id": 101,
+                "timestamp": "2026-12-01T10:00:00",
+                "is_present": True,
+                "students": {"name": "Alice"},
+                "subjects": {"name": "Deep Learning", "subject_code": "CS501"},
+            },
+            {
+                "student_id": 102,
+                "timestamp": "2026-12-01T10:00:00",
+                "is_present": False,
+                "students": {"name": "Bob"},
+                "subjects": {"name": "Deep Learning", "subject_code": "CS501"},
+            },
+        ]
+        with patch(
+            "src.screens.teacher_screen.get_attendance_for_teacher",
+            return_value=fake_records,
+        ):
+            at = AppTest.from_function(script, default_timeout=15).run()
+
+            self.assertFalse(at.exception)
+            self.assertEqual(len(at.dataframe), 1)
+            df = at.dataframe[0].value
+            self.assertEqual(len(df), 1)
+            self.assertEqual(df.iloc[0]["Subject"], "Deep Learning")
+            self.assertEqual(df.iloc[0]["Attendance Stats"], "✅1/2 Students")
+
+            at.button(key="teacher_view_session_details_btn").click().run()
+            self.assertFalse(at.exception)
+            self.assertEqual(len(at.dataframe), 3)
+            present_df = at.dataframe[1].value
+            absent_df = at.dataframe[2].value
+            self.assertEqual(list(present_df["Student Name"]), ["Alice"])
+            self.assertEqual(list(absent_df["Student Name"]), ["Bob"])
 
 
 if __name__ == "__main__":
