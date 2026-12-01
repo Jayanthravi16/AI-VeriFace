@@ -225,9 +225,16 @@ Then open `http://localhost:8501` in your browser.
 
 ## 🐳 Docker Setup (One-Command CPU Container)
 
-Run SnapClass reproducibly on any machine without setting up a local Python environment:
+Run SnapClass reproducibly on any machine without setting up a local Python environment—either pull the prebuilt image from GitHub Packages or build locally:
 
 ```bash
+# Pull prebuilt CPU image from GitHub Packages
+docker pull ghcr.io/jayanthravi16/ai-veriface:latest
+docker run --rm -p 8501:8501 \
+  -v "$(pwd)/.streamlit/secrets.toml:/app/.streamlit/secrets.toml:ro" \
+  ghcr.io/jayanthravi16/ai-veriface:latest
+
+# Or build & run locally with Docker Compose
 docker compose up --build
 ```
 
@@ -269,16 +276,16 @@ docker run --rm snapclass:cpu python -m unittest discover -s tests -v
 ### GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
 
 #### When Automated Tests Run
-| Event / Commit Type | `unit-and-ui-tests` (`pytest -v tests/`) | `docker-build-and-verify` |
+| Event / Commit Type | `unit-and-ui-tests` (`pytest -v tests/`) | `docker-build-and-verify` (Build, Healthcheck & Push to `ghcr.io`) |
 | :--- | :---: | :---: |
 | **Push to feature branch** (e.g. `feature/*`) | Skipped | Skipped |
 | **Doc-only push/merge to `main`** (`*.md` or `docs/**`) | Skipped | Skipped |
-| **Code push or branch merge to `main`** (`src/`, `app.py`, `tests/`, etc.) | **Runs** | Skipped *(reuses existing image)* |
-| **Push/merge to `main` touching Docker or dependencies** (`Dockerfile`, `.dockerignore`, `docker-compose.yml`, `requirements.txt`, `.github/workflows/ci.yml`) | **Runs** | **Runs** |
-| **Manual trigger (`Actions → Run workflow`)** | **Runs** | **Runs** |
+| **`tests/`-only push/merge to `main`** | **Runs** | Skipped |
+| **App/Docker/dependency push or merge to `main`** (`app.py`, `src/`, `Dockerfile`, `requirements.txt`, etc.) | **Runs** | **Runs & publishes `:latest` + `:sha-...`** |
+| **Manual trigger (`Actions → Run workflow`)** | **Runs** | **Runs & publishes `:latest` + `:sha-...`** |
 
 - **`unit-and-ui-tests`:** Installs dependencies with `pip` caching and executes `pytest -v tests/`.
-- **`docker-build-and-verify`:** Builds the CPU image with Docker Buildx GHA cache, verifies core ML imports + `unittest` inside the container, and polls `http://127.0.0.1:8501/_stcore/health` for `ok`.
+- **`docker-build-and-verify`:** Builds the CPU image with Docker Buildx GHA cache (skipping heavy `torch`/`dlib` rebuilds on code-only pushes), verifies core ML imports + `unittest` inside the container, polls `http://127.0.0.1:8501/_stcore/health` for `ok`, and pushes the verified image to **GitHub Packages (`ghcr.io`)**.
 
 ---
 
