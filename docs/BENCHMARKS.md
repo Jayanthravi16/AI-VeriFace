@@ -53,7 +53,32 @@ The production threshold **`0.60`** in [`face_pipeline.py`](../src/pipelines/fac
 
 ---
 
-## 3. CPU Latency Breakdown (20 Warm Runs)
+## 3. Mini-LibriSpeech Voice Verification & Noise Sweep (`Resemblyzer` 256-D)
+
+Evaluated on **Mini-LibriSpeech (`dev-clean-2`)** across **26 speakers / 356 query utterances (`9,256` pairs per condition: `356` genuine + `8,900` impostor)** using **1-shot enrollment** (1 clean reference clip per speaker) and Gaussian white-noise SNR stress testing:
+
+```bash
+./lenv/bin/python -u scripts/benchmark_pipelines.py \
+  --voice-dir /tmp/LibriSpeech/dev-clean-2 \
+  --max-voice-clips-per-speaker 15 --batch-size 5 \
+  --noise-snrs 20 10 5 --skip-latency
+```
+
+| Condition | Top-1 ID Acc | ROC-AUC | EER (Optimal Thresh) | TAR @ 1% FAR | FAR @ `0.65` | FRR @ `0.65` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Clean speech** | **`95.22%`** | **`0.9962`** | **`3.35%`** (`0.7109`) | **`90.73%`** | `11.69%` | `0.56%` |
+| **SNR `20 dB`** *(light room noise)* | `86.52%` | `0.9805` | `7.24%` (`0.6442`) | `75.56%` | `6.27%` | `7.58%` |
+| **SNR `10 dB`** *(classroom chatter)* | `45.79%` | `0.9220` | `14.39%` (`0.5714`) | `28.37%` | `2.47%` | `58.43%` |
+| **SNR `5 dB`** *(loud noise)* | `28.93%` | `0.8601` | `21.07%` (`0.5435`) | `16.01%` | `1.47%` | `80.06%` |
+
+### Voice Threshold Calibration (`0.65` → `0.71`)
+- The earlier `0.65` cosine threshold yielded **`11.69%` False Accept Rate (FAR)** on clean speech because the EER crossover is **`0.7109`**.
+- Raising the default in [`voice_pipeline.py`](../src/pipelines/voice_pipeline.py#L22) to **`0.71`** cuts clean **FAR from `11.69%` down to `3.42%`** while retaining **`3.09%` FRR (`96.91%` True Accept Rate)**.
+- Under heavy background noise (`≤ 10 dB` SNR), noisy query embeddings drift downward relative to clean enrollment vectors; multi-utterance centroid enrollment or pairing Voice with Face verification is recommended in loud classrooms.
+
+---
+
+## 4. CPU Latency Breakdown (20 Warm Runs)
 
 Measured on CPU using a `250×250×3` LFW face frame, a fitted 30-class Linear SVC, and a synthetic `2.0 s` (`32,000`-sample) speech-like waveform for voice profiling:
 
@@ -79,7 +104,7 @@ Plus **`~105 ms` (p50) per detected face** for landmark alignment + 128-D embedd
 
 ---
 
-## 4. Group Photo Capacity, Pixel Thresholds & Distance Limits
+## 5. Group Photo Capacity, Pixel Thresholds & Distance Limits
 
 ### Empirical Minimum Face Size Test (`dlib` HOG, `upsample=1`)
 Measured by progressively downscaling an LFW identity image and computing L2 distance against a separate enrollment image of the same person:
@@ -110,14 +135,14 @@ Assuming `~65°–70°` horizontal FOV (`2·tan(HFOV/2) ≈ 1.3`), `~15 cm` face
 
 ---
 
-## 5. Known Failure Modes & Scaling Roadmap
+## 6. Known Failure Modes & Scaling Roadmap
 
 ### Current Failure Modes
 1. **Small Faces (`< 40×40` px):** Missed completely by HOG (`upsample=1`).
 2. **Non-Frontal Pose (`> 25°–30°` yaw/pitch):** `get_frontal_face_detector()` is frontal-biased and drops side profiles.
 3. **Occlusion & Backlighting:** Back-row heads obscured by front rows or harsh classroom backlighting degrade HOG edge gradients and landmark alignment.
 4. **Single-Reference Enrollment Lookup:** [`predict_attendance`](../src/pipelines/face_pipeline.py#L92-L94) compares the predicted class against `x_train[y_train.index(predicted_id)]` (first stored embedding only), making accuracy sensitive to enrollment photo quality.
-5. **Voice Accuracy Unbenchmarked:** Voice pipeline has CPU latency measurements (`131.45 ms` p50), but needs evaluation against a labeled multi-speaker dataset (`--voice-dir`) before reporting voice accuracy/EER metrics.
+5. **Voice Noise Sensitivity (`≤ 10 dB` SNR):** Resemblyzer 256-D cosine similarity drops under heavy white noise (`FRR` jumps to `58.43%` at `10 dB` when enrolled on clean audio), so quiet-room check-ins, multi-phrase centroid enrollment, or Face+Voice fusion are recommended.
 
 ### Scaling Upgrades for Large Lecture Halls (100+ Students)
 - Replace dlib HOG with **RetinaFace / SCRFD / YuNet** for `< 20 px` and angled-profile detection.
@@ -126,8 +151,13 @@ Assuming `~65°–70°` horizontal FOV (`2·tan(HFOV/2) ≈ 1.3`), `~15 cm` face
 
 ---
 
-## 6. Resume Bullet Examples (FAANG / MANGO Ready)
+## 7. Resume Bullet Examples & Interview Framing (FAANG / MANGO Ready)
 
 - *"Engineered a CPU-only 1-shot face recognition pipeline (dlib 68-landmark alignment, 128-D ResNet embeddings, balanced Linear SVC + L2 distance gate), achieving **0.9962 ROC-AUC**, **1.38% EER**, and **97.3% hybrid Top-1 accuracy** across 100 LFW identities (129.7k verification pairs) with **0.40% FAR** at the production `0.60` threshold."*
+- *"Evaluated 256-D GE2E speaker verification across 26 Mini-LibriSpeech speakers (`9,256` pairs/condition) with `20/10/5 dB` SNR noise stress sweeps, achieving **0.9962 ROC-AUC** and **95.22% Top-1 accuracy** on clean speech and calibrating the cosine gate from `0.65` to `0.71` to cut clean **FAR from `11.69%` to `3.42%`**."*
 - *"Profiled end-to-end multimodal biometric inference on CPU, achieving **135 ms p50 (170 ms p95)** latency for face recognition (`250×250` frames) and **131 ms p50** for 256-D LSTM speaker embedding extraction with **0.41 ms p50** 30-class SVM classification."*
-- *"Built a streaming biometric benchmark suite evaluating FAR/FRR/TAR@0.1%–1% FAR, resolution scaling limits, and p50/p95 CPU latency via per-identity disk streaming to run safely within 16 GB RAM constraints."*
+
+> [!note] **What to Leave Off the Resume (Save for Interviews)**
+> Skip the individual `10 dB` / `5 dB` degradation numbers and the earlier miscalibrated `0.65` threshold on the resume itself. Keep the calibrated `0.71` default (or add a quiet/noisy toggle) in [`voice_pipeline.py`](../src/pipelines/voice_pipeline.py), and save that discovery as a strong talking point when an interviewer asks: ***"Tell me about a bug, limitation, or threshold trade-off you found through benchmarking."***
+
+> 📄 For exact definitions, formulas, and explanations of every metric above (`FAR`, `FRR`, `TAR`, `EER`, `ROC-AUC`, `Macro-F1`, `SNR`, `p50`/`p95`, `DET`, `d'`, `EAR`), see [`docs/METRICS_GUIDE.md`](METRICS_GUIDE.md).

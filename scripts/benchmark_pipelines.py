@@ -306,39 +306,75 @@ def add_white_noise(audio: np.ndarray, snr_db: float, rng: np.random.Generator) 
     return np.clip(audio + noise, -1.0, 1.0)
 
 
-def collect_audio_from_dir(voice_dir: Path) -> dict[str, list[np.ndarray]]:
-    """Load 16 kHz mono waveforms grouped by speaker subfolder."""
-    dataset: dict[str, list[np.ndarray]] = {}
+def collect_audio_from_dir(
+    voice_dir: Path,
+    max_speakers: int = 0,
+    max_clips_per_speaker: int = 0,
+) -> dict[str, list[Path]]:
+    """Index audio clip paths recursively under each speaker subfolder (streaming-safe)."""
+    dataset: dict[str, list[Path]] = {}
     for speaker_dir in sorted(p for p in voice_dir.iterdir() if p.is_dir()):
-        clips: list[np.ndarray] = []
-        for file_path in sorted(speaker_dir.iterdir()):
-            if file_path.suffix.lower() in AUDIO_EXTS:
-                audio, _ = librosa.load(file_path, sr=16000)
-                if len(audio) > 0:
-                    clips.append(audio.astype(np.float32))
-        if len(clips) >= 2:
-            dataset[speaker_dir.name] = clips
+        clip_paths = [
+            file_path
+            for file_path in sorted(speaker_dir.rglob("*"))
+            if file_path.is_file() and file_path.suffix.lower() in AUDIO_EXTS
+        ]
+        if max_clips_per_speaker > 0:
+            clip_paths = clip_paths[:max_clips_per_speaker]
+        if len(clip_paths) >= 2:
+            dataset[speaker_dir.name] = clip_paths
+            if max_speakers > 0 and len(dataset) >= max_speakers:
+                break
     return dataset
 
 
+def _load_audio_clip(item: Path | np.ndarray) -> np.ndarray:
+    """Load a 16 kHz mono float32 waveform from a Path or return an existing ndarray."""
+    if isinstance(item, np.ndarray):
+        return item.astype(np.float32, copy=False)
+    audio, _ = librosa.load(item, sr=16000)
+    return audio.astype(np.float32)
+
+
 def evaluate_voice_dataset(
-    dataset: dict[str, list[np.ndarray]],
+    dataset: dict[str, Sequence[Path | np.ndarray]],
     encoder: VoiceEncoder,
     threshold: float,
     snr_db: float | None = None,
+    batch_size: int = 10,
 ) -> dict[str, Any]:
     """Evaluate speaker verification ROC/EER and Top-1 identification on clean or noisy audio."""
     rng = np.random.default_rng(42)
     enrolled: dict[str, np.ndarray] = {}
     queries: list[tuple[str, np.ndarray]] = []
 
-    for speaker, clips in dataset.items():
-        enroll_wav = preprocess_wav(clips[0])
-        enrolled[speaker] = encoder.embed_utterance(enroll_wav)
-        for clip in clips[1:]:
+    items = list(dataset.items())
+    for speaker_idx, (speaker, clips) in enumerate(items, start=1):
+        enroll_audio = _load_audio_clip(clips[0])
+        if len(enroll_audio) == 0:
+            continue
+        enrolled[speaker] = encoder.embed_utterance(preprocess_wav(enroll_audio))
+        for item in clips[1:]:
+            clip = _load_audio_clip(item)
+            if len(clip) == 0:
+                continue
             q_audio = add_white_noise(clip, snr_db, rng) if snr_db is not None else clip
             q_wav = preprocess_wav(q_audio)
+            if len(q_wav) == 0:
+                continue
             queries.append((speaker, encoder.embed_utterance(q_wav)))
+        if batch_size > 0 and speaker_idx % batch_size == 0:
+            gc.collect()
+            cond = "clean" if snr_db is None else f"SNR_{snr_db}dB"
+            print(
+                f"[voice-eval:{cond}] processed {speaker_idx}/{len(items)} speakers "
+                f"({len(queries)} queries)",
+                file=sys.stderr,
+                flush=True,
+            )
+
+    if len(enrolled) < 2 or not queries:
+        raise ValueError("Need at least 2 speakers with >=2 valid audio clips each.")
 
     labels = sorted(enrolled.keys())
     enroll_mat = np.vstack([enrolled[lbl] for lbl in labels])
@@ -477,8 +513,20 @@ def parse_args() -> argparse.Namespace:
         help="Cache directory for scikit-learn LFW download (default: /tmp/scikit_learn_data).",
     )
     parser.add_argument("--voice-dir", type=Path, help="Folder of <speaker_name>/*.wav|mp3|flac clips.")
+    parser.add_argument(
+        "--max-voice-speakers",
+        type=int,
+        default=0,
+        help="Max speaker folders to evaluate (default: 0 for all).",
+    )
+    parser.add_argument(
+        "--max-voice-clips-per-speaker",
+        type=int,
+        default=0,
+        help="Max audio clips per speaker (default: 0 for all).",
+    )
     parser.add_argument("--face-threshold", type=float, default=0.60, help="Face L2 threshold (default: 0.60).")
-    parser.add_argument("--voice-threshold", type=float, default=0.65, help="Voice cosine threshold (default: 0.65).")
+    parser.add_argument("--voice-threshold", type=float, default=0.71, help="Voice cosine threshold (default: 0.71).")
     parser.add_argument("--noise-snrs", type=float, nargs="*", default=[], help="SNR dB levels for voice stress test.")
     parser.add_argument("--latency-runs", type=int, default=20, help="Warm runs for CPU p50/p95 timing (default: 20).")
     parser.add_argument("--skip-latency", action="store_true", help="Skip CPU latency profiling.")
@@ -490,21 +538,27 @@ def main() -> int:
     args = parse_args()
     report: dict[str, Any] = {}
 
-    detector, sp, facerec, dlib_load_ms = load_dlib_models_timed()
-    need_voice = bool(args.voice_dir) or not args.skip_latency
+    need_face = bool(args.face_dir or args.lfw or not args.skip_latency)
+    need_voice = bool(args.voice_dir or not args.skip_latency)
+
+    detector = sp = facerec = None
+    dlib_load_ms: float | None = None
+    if need_face:
+        detector, sp, facerec, dlib_load_ms = load_dlib_models_timed()
+
     encoder: VoiceEncoder | None = None
     voice_load_ms: float | None = None
     if need_voice:
         encoder, voice_load_ms = load_voice_encoder_timed()
 
     report["cold_start_load_ms"] = {
-        "dlib_models_ms": round(dlib_load_ms, 2),
+        **({"dlib_models_ms": round(dlib_load_ms, 2)} if dlib_load_ms is not None else {}),
         **({"resemblyzer_cpu_ms": round(voice_load_ms, 2)} if voice_load_ms is not None else {}),
     }
 
     sample_face_img: np.ndarray | None = None
 
-    if args.face_dir or args.lfw:
+    if (args.face_dir or args.lfw) and detector is not None:
         face_dataset = (
             collect_face_paths_from_dir(args.face_dir)
             if args.face_dir
@@ -523,17 +577,33 @@ def main() -> int:
         )
 
     if args.voice_dir and encoder is not None:
-        voice_dataset = collect_audio_from_dir(args.voice_dir)
+        voice_dataset = collect_audio_from_dir(
+            args.voice_dir,
+            max_speakers=args.max_voice_speakers,
+            max_clips_per_speaker=args.max_voice_clips_per_speaker,
+        )
         voice_results = [
-            evaluate_voice_dataset(voice_dataset, encoder, args.voice_threshold, snr_db=None)
+            evaluate_voice_dataset(
+                voice_dataset,
+                encoder,
+                args.voice_threshold,
+                snr_db=None,
+                batch_size=args.batch_size,
+            )
         ]
         for snr in args.noise_snrs:
             voice_results.append(
-                evaluate_voice_dataset(voice_dataset, encoder, args.voice_threshold, snr_db=snr)
+                evaluate_voice_dataset(
+                    voice_dataset,
+                    encoder,
+                    args.voice_threshold,
+                    snr_db=snr,
+                    batch_size=args.batch_size,
+                )
             )
         report["voice_evaluation"] = voice_results
 
-    if not args.skip_latency and encoder is not None:
+    if not args.skip_latency and encoder is not None and detector is not None:
         report["cpu_latency"] = benchmark_cpu_latency(
             detector, sp, facerec, encoder, args.latency_runs, sample_face_img=sample_face_img
         )

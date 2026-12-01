@@ -11,6 +11,8 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch CPU](https://img.shields.io/badge/PyTorch-CPU--Only-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![scikit-learn](https://img.shields.io/badge/ML-scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
+[![Docker](https://img.shields.io/badge/Docker-CPU--Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docs/DOCKER.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/Jayanthravi16/AI-VeriFace/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/Jayanthravi16/AI-VeriFace/actions/workflows/ci.yml)
 
 *Eliminate proxy attendance and manual roll calls — verify students in seconds using facial embeddings, voice d-vectors, and instant QR onboarding.*
 
@@ -47,14 +49,15 @@ SnapClass combines classical computer vision, deep metric learning, linear class
 ### 🎙️ Voice Recognition Pipeline (`src/pipelines/voice_pipeline.py`)
 1. **🎛️ 16 kHz Audio Resampling & VAD** — Loads raw audio bytes at `16,000 Hz` via `librosa.load` and applies silence trimming/normalization through `resemblyzer.preprocess_wav` (backed by `webrtcvad`).
 2. **🗣️ 256D Speaker Embeddings (GE2E d-vectors)** — Runs `resemblyzer.VoiceEncoder` (a PyTorch LSTM speaker encoder executing on **CPU**) to produce L2-normalized **256-dimensional** voice embeddings.
-3. **📊 Cosine Similarity Matching** — Scores incoming voice embeddings against stored student profiles using dot-product similarity (`np.dot`) with a `0.65` acceptance threshold.
+3. **📊 Cosine Similarity Matching** — Scores incoming voice embeddings against stored student profiles using dot-product similarity (`np.dot`) with a `0.71` acceptance threshold (calibrated from Mini-LibriSpeech EER analysis).
 4. **✂️ Silence-Based Multi-Speaker Segmentation** — Splits bulk classroom recordings using `librosa.effects.split(..., top_db=30)` (filtering clips shorter than `0.5s`) to identify multiple speakers in a single audio capture.
 
 ---
 
-## 📊 Face Recognition Benchmarks
+## 📊 Biometric Benchmarks (Face & Voice)
 
-Evaluated on the **scikit-learn Labeled Faces in the Wild (`lfw_funneled`)** dataset using **1-shot enrollment** (1 reference photo per person) across **100 identities / 1,405 images (129,700 verification pairs)** via `scripts/benchmark_pipelines.py`:
+### 👁️ Face Recognition (LFW — 100 Identities / 1,405 Images / 129,700 Pairs)
+Evaluated on the **scikit-learn Labeled Faces in the Wild (`lfw_funneled`)** dataset using **1-shot enrollment** (1 reference photo per person) via `scripts/benchmark_pipelines.py`:
 
 | Metric | Result | Notes |
 | :--- | :---: | :--- |
@@ -68,7 +71,19 @@ Evaluated on the **scikit-learn Labeled Faces in the Wild (`lfw_funneled`)** dat
 | **TAR @ 1% FAR / 0.1% FAR** | **`98.38%` / `96.76%`** | True Accept Rate at strict `1%` and `0.1%` False Accept caps |
 | **CPU Face Inference Latency** | **`134.94 ms` p50 (`169.51 ms` p95)** | `250×250` frame (`29.84 ms` HOG + `104.95 ms` ResNet + `0.41 ms` SVC) |
 
-> 📄 See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the full 25-ID vs. 100-ID comparison, voice CPU latency (`131.45 ms` p50), resolution/distance limits, and failure-mode analysis.
+### 🎙️ Voice Verification & Noise Sweep (Mini-LibriSpeech — 26 Speakers / 356 Queries)
+Evaluated on **Mini-LibriSpeech (`dev-clean-2`)** (`9,256` pairs/condition, 1-shot enrollment) across clean speech and white-noise SNR stress levels:
+
+| Condition | Top-1 ID Acc | ROC-AUC | EER (Optimal Thresh) | TAR @ 1% FAR | Calibrated Clean Operating Point (`≥ 0.71`) |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Clean speech** | **`95.22%`** | **`0.9962`** | **`3.35%`** (`0.7109`) | **`90.73%`** | **`3.42%` FAR / `3.09%` FRR** (`96.91%` TAR) |
+| **SNR `20 dB`** *(light noise)* | `86.52%` | `0.9805` | `7.24%` (`0.6442`) | `75.56%` | — *(at `0.65`: `6.27%` FAR / `7.58%` FRR)* |
+| **SNR `10 dB`** *(classroom chatter)* | `45.79%` | `0.9220` | `14.39%` (`0.5714`) | `28.37%` | — *(at `0.65`: `2.47%` FAR / `58.43%` FRR)* |
+| **SNR `5 dB`** *(loud noise)* | `28.93%` | `0.8601` | `21.07%` (`0.5435`) | `16.01%` | — *(at `0.65`: `1.47%` FAR / `80.06%` FRR)* |
+
+- **CPU Voice Inference Latency (`2.0 s` clip):** **`131.45 ms` p50 (`135.66 ms` p95)** (`2.27 ms` VAD + `129.19 ms` 256-D LSTM encode).
+
+> 📄 See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the full 25-ID vs. 100-ID face comparison, voice threshold calibration (`0.65` → `0.71`), resolution/distance limits, and failure-mode analysis.
 
 ---
 
@@ -140,8 +155,10 @@ AI_VeriFace/
 │   └── workflows/
 │       └── ci.yml                      # GitHub Actions CI (tests + conditional Docker verification)
 ├── docs/
-│   ├── BENCHMARKS.md                   # Detailed LFW accuracy, CPU latency & scaling analysis
-│   └── DOCKER.md                       # Step-by-step Docker build, run & verification guide
+│   ├── BENCHMARKS.md                   # Detailed LFW & Mini-LibriSpeech accuracy, latency & scaling
+│   ├── DOCKER.md                       # Step-by-step Docker build, run & verification guide
+│   ├── GIT_BRANCHING_GUIDE.md          # Obsidian-ready Git branching & CI workflow guide
+│   └── METRICS_GUIDE.md                # Formulas & worked examples for all biometric/ML metrics
 ├── scripts/
 │   └── benchmark_pipelines.py          # Streaming LFW/custom biometric & CPU latency benchmark
 ├── tests/
@@ -250,9 +267,18 @@ docker run --rm snapclass:cpu python -m unittest discover -s tests -v
 | **[`scripts/benchmark_pipelines.py`](scripts/benchmark_pipelines.py)** | Model Evaluation | • Streaming LFW face accuracy/EER/FAR/FRR evaluation & CPU `p50`/`p95` latency profiling (see [docs/BENCHMARKS.md](docs/BENCHMARKS.md)) |
 
 ### GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
-- **Runs only on `main`** (when merging a branch into `main`, pushing directly to `main`, or via manual `workflow_dispatch`), and **skips doc-only commits** (`*.md` and `docs/**`).
-- **`unit-and-ui-tests`:** Runs `pytest -v tests/` on every non-doc push/merge to `main` (with `pip` caching).
-- **`docker-build-and-verify`:** Runs on manual `workflow_dispatch` or `main` pushes/merges that change `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `requirements.txt`, or `.github/workflows/ci.yml` — building the image with Buildx cache, verifying imports + `unittest` inside the container, and polling `/_stcore/health` for `ok`.
+
+#### When Automated Tests Run
+| Event / Commit Type | `unit-and-ui-tests` (`pytest -v tests/`) | `docker-build-and-verify` |
+| :--- | :---: | :---: |
+| **Push to feature branch** (e.g. `feature/*`) | Skipped | Skipped |
+| **Doc-only push/merge to `main`** (`*.md` or `docs/**`) | Skipped | Skipped |
+| **Code push or branch merge to `main`** (`src/`, `app.py`, `tests/`, etc.) | **Runs** | Skipped *(reuses existing image)* |
+| **Push/merge to `main` touching Docker or dependencies** (`Dockerfile`, `.dockerignore`, `docker-compose.yml`, `requirements.txt`, `.github/workflows/ci.yml`) | **Runs** | **Runs** |
+| **Manual trigger (`Actions → Run workflow`)** | **Runs** | **Runs** |
+
+- **`unit-and-ui-tests`:** Installs dependencies with `pip` caching and executes `pytest -v tests/`.
+- **`docker-build-and-verify`:** Builds the CPU image with Docker Buildx GHA cache, verifies core ML imports + `unittest` inside the container, and polls `http://127.0.0.1:8501/_stcore/health` for `ok`.
 
 ---
 
