@@ -12,7 +12,7 @@
 [![PyTorch CPU](https://img.shields.io/badge/PyTorch-CPU--Only-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![scikit-learn](https://img.shields.io/badge/ML-scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
 [![Docker](https://img.shields.io/badge/Docker-CPU--Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docs/DOCKER.md)
-[![CI](https://img.shields.io/github/actions/workflow/status/Jayanthravi16/AI-VeriFace/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/Jayanthravi16/AI-VeriFace/actions/workflows/ci.yml)
+[![GitHub Actions CI](https://github.com/Jayanthravi16/AI-VeriFace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jayanthravi16/AI-VeriFace/actions/workflows/ci.yml)
 
 *Eliminate proxy attendance and manual roll calls — verify students in seconds using facial embeddings, voice d-vectors, and instant QR onboarding.*
 
