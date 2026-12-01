@@ -71,8 +71,16 @@ What the test suite covers:
 
 ---
 
-## 4. GitHub Actions CI
+## 4. GitHub Actions CI & GitHub Packages (`ghcr.io`)
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs only on `push` / merges into `main` (ignoring `*.md` / `docs/**` edits) and supports manual `workflow_dispatch`:
 1. **`unit-and-ui-tests`:** Runs on every non-doc push or merge into `main`; installs dependencies (with `pip` caching) and executes `pytest -v tests/`.
-2. **`docker-build-and-verify`:** Runs on manual `workflow_dispatch` or `main` pushes/merges that modify `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `requirements.txt`, or `.github/workflows/ci.yml`. Builds the image with Buildx GHA caching, runs import + `unittest` checks inside the container, and verifies `http://127.0.0.1:8501/_stcore/health` returns `ok`.
+2. **`docker-build-and-verify`:** Runs on manual `workflow_dispatch` or `main` pushes/merges that modify `app.py`, `src/`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `requirements.txt`, or `.github/workflows/ci.yml`. Builds the image with Buildx GHA caching, runs import + `unittest` + `/_stcore/health` checks inside the container, and **publishes the verified image to GitHub Packages (`ghcr.io/jayanthravi16/ai-veriface:latest` and `:sha-...`)**.
+
+### Pull & Run the Published Image
+```bash
+docker pull ghcr.io/jayanthravi16/ai-veriface:latest
+docker run --rm -p 8501:8501 \
+  -v "$(pwd)/.streamlit/secrets.toml:/app/.streamlit/secrets.toml:ro" \
+  ghcr.io/jayanthravi16/ai-veriface:latest
+```
