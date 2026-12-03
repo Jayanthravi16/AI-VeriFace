@@ -1,9 +1,10 @@
+streamlit
+
 # CPU-only PyTorch wheel index (avoids installing unnecessary CUDA/NVIDIA GPU packages)
 --extra-index-url https://download.pytorch.org/whl/cpu
 
 # Core Numerical & Frontend
 numpy
-streamlit
 pillow
 segno
 
